@@ -3,23 +3,25 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Регулятор жестами</title>
+  <title>Регулятор жестами v3.0</title>
   <style>
     body { margin: 0; background: #111; color: #fff; font-family: sans-serif; text-align: center; overflow: hidden; }
-    video { width: 100vw; height: 65vh; object-fit: cover; transform: scaleX(-1); background: #000; }
-    #ui { padding: 15px; }
-    #status { font-size: 18px; margin-bottom: 10px; color: #00e676; }
-    #log { font-size: 13px; color: #aaa; margin-bottom: 12px; min-height: 18px; }
+    #version-badge { background: #2979ff; color: #fff; font-weight: bold; font-size: 12px; padding: 4px; letter-spacing: 1px; }
+    video { width: 100vw; height: 60vh; object-fit: cover; transform: scaleX(-1); background: #000; }
+    #ui { padding: 12px; }
+    #status { font-size: 18px; margin-bottom: 8px; color: #00e676; }
+    #log { font-size: 12px; color: #aaa; margin-bottom: 10px; min-height: 30px; word-break: break-all; }
     #bar-bg { width: 85%; height: 24px; background: #333; margin: 0 auto 10px; border-radius: 12px; overflow: hidden; }
     #bar-fill { width: 0%; height: 100%; background: #00e676; transition: width 0.05s; }
   </style>
 </head>
 <body>
 
+  <div id="version-badge">ВЕРСИЯ 3.0 — АКТУАЛЬНЫЙ КОД</div>
   <video id="webcam" autoplay playsinline></video>
   <div id="ui">
     <div id="status">Шаг 1/4: Запуск скрипта...</div>
-    <div id="log">Подключение к серверу библиотеки...</div>
+    <div id="log">Подготовка...</div>
     <div id="bar-bg"><div id="bar-fill"></div></div>
     <p style="font-size: 14px; color: #ccc;">Сводите и разводите большой и указательный пальцы</p>
   </div>
@@ -38,21 +40,22 @@
 
     async function main() {
       try {
-        // Собираем полный адрес библиотеки по частям, чтобы он не обрезался
         const host = ["https://cdn", "jsdelivr", "net"].join(".");
         const pkg = ["npm", "@mediapipe", "tasks-vision@0.10.14"].join("/");
         const base = `${host}/${pkg}`;
+        const libUrl = `${base}/vision_bundle.mjs`;
 
-        const { HandLandmarker, FilesetResolver } = await import(`${base}/vision_bundle.mjs`);
+        logText.innerText = "Загрузка: " + libUrl;
+        const { HandLandmarker, FilesetResolver } = await import(libUrl);
 
-        // Шаг 2: Загрузка движка WebAssembly
+        // Шаг 2
         statusText.innerText = "Шаг 2/4: Загрузка движка ИИ...";
         logText.innerText = "Скачивание системных файлов (WASM)...";
         const vision = await FilesetResolver.forVisionTasks(`${base}/wasm`);
 
-        // Шаг 3: Загрузка модели распознавания руки
+        // Шаг 3
         statusText.innerText = "Шаг 3/4: Загрузка нейросети руки...";
-        logText.innerText = "Скачивание модели (~16 МБ), подождите 5-15 сек...";
+        logText.innerText = "Скачивание модели (~16 МБ), подождите...";
         const gHost = ["https://storage", "googleapis", "com"].join(".");
         const gPath = ["mediapipe-models", "hand_landmarker", "hand_landmarker", "float16", "1", "hand_landmarker.task"].join("/");
         const modelUrl = `${gHost}/${gPath}`;
@@ -66,9 +69,9 @@
           numHands: 1
         });
 
-        // Шаг 4: Включение камеры
+        // Шаг 4
         statusText.innerText = "Шаг 4/4: Включение камеры...";
-        logText.innerText = "Нажмите «Разрешить» во всплывающем окне браузера";
+        logText.innerText = "Нажмите «Разрешить» для доступа к камере";
         const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
         video.srcObject = stream;
 
