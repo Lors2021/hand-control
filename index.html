@@ -3,25 +3,25 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Техники Годзё v6.0</title>
+  <title>Годзё v7.0 — Территория и Бросок</title>
   <style>
-    body { margin: 0; background: #0a0a0f; color: #fff; font-family: sans-serif; text-align: center; overflow: hidden; }
-    #version-badge { background: linear-gradient(90deg, #2979ff, #d500f9, #ff1744); color: #fff; font-weight: bold; font-size: 12px; padding: 5px; letter-spacing: 1px; }
-    #cam-container { position: relative; width: 100vw; height: 60vh; background: #000; overflow: hidden; }
+    body { margin: 0; background: #05050a; color: #fff; font-family: sans-serif; text-align: center; overflow: hidden; user-select: none; }
+    #version-badge { background: linear-gradient(90deg, #00b0ff, #651fff, #d500f9); color: #fff; font-weight: bold; font-size: 12px; padding: 5px; letter-spacing: 1px; }
+    #cam-container { position: relative; width: 100vw; height: 62vh; background: #000; overflow: hidden; }
     video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-    #flash { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: radial-gradient(circle, #fff 10%, #d500f9 60%, transparent 100%); opacity: 0; pointer-events: none; transition: opacity 0.15s; }
-    #ui { padding: 10px 15px; }
+    #flash { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: radial-gradient(circle, #fff 15%, #d500f9 65%, transparent 100%); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+    #ui { padding: 8px 12px; }
     #gesture-box { font-size: 18px; font-weight: bold; color: #00e5ff; margin-bottom: 4px; }
-    #status { font-size: 15px; margin-bottom: 8px; color: #ccc; }
-    #start-btn { background: #651fff; color: #fff; border: none; padding: 14px 28px; font-size: 16px; font-weight: bold; border-radius: 10px; margin-bottom: 10px; cursor: pointer; display: none; }
-    #bar-bg { width: 85%; height: 18px; background: #222; margin: 0 auto 8px; border-radius: 10px; overflow: hidden; border: 1px solid #444; }
-    #bar-fill { width: 0%; height: 100%; background: #00e676; transition: width 0.05s; }
-    #hint { font-size: 11px; color: #999; line-height: 1.4; }
+    #status { font-size: 14px; margin-bottom: 6px; color: #ccc; }
+    #start-btn { background: #651fff; color: #fff; border: none; padding: 14px 28px; font-size: 16px; font-weight: bold; border-radius: 10px; margin-bottom: 8px; cursor: pointer; display: none; box-shadow: 0 0 15px #651fff; }
+    #bar-bg { width: 85%; height: 16px; background: #222; margin: 0 auto 6px; border-radius: 10px; overflow: hidden; border: 1px solid #444; }
+    #bar-fill { width: 50%; height: 100%; background: #00e676; transition: width 0.05s; }
+    #hint { font-size: 11px; color: #aaa; line-height: 1.35; }
   </style>
 </head>
 <body>
 
-  <div id="version-badge">ВЕРСИЯ 6.0 — ТЕХНИКИ САТОРУ ГОДЗЁ</div>
+  <div id="version-badge">ВЕРСИЯ 7.0 — БРОСОК + РАСШИРЕНИЕ ТЕРРИТОРИИ</div>
   <div id="cam-container">
     <video id="webcam" autoplay playsinline></video>
     <canvas id="canvas"></canvas>
@@ -31,13 +31,14 @@
   <div id="ui">
     <div id="gesture-box">Ожидание руки...</div>
     <div id="status">Загрузка нейросети...</div>
-    <button id="start-btn">ВКЛЮЧИТЬ КАМЕРУ</button>
+    <button id="start-btn">ВКЛЮЧИТЬ КАМЕРУ И ЗВУК</button>
     <div id="bar-bg"><div id="bar-fill"></div></div>
     <div id="hint">
-      ☝️ 1 палец: Синий | ✌️ 2 врозь: Красный | 🤞 Свести 2: ФИОЛЕТОВЫЙ<br>
-      ✊ Кулак: Пауза | 👍 Лайк: ОК | 👌 Большой+Указательный: Регулятор
+      🤞 Приложить 2 пальца: Фиолетовый (Взмах = Бросок! | Держать 2.5с = ТЕРРИТОРИЯ)<br>
+      🖐 Ладонь: Щит Бесконечности | ✊ Кулак: Стоп-время | 👍 Лайк: Музыка | 👌 Щипок: Мощь/Громкость
     </div>
   </div>
+
   <script type="module">
     const statusText = document.getElementById("status");
     const gestureBox = document.getElementById("gesture-box");
@@ -47,12 +48,24 @@
     const flash = document.getElementById("flash");
     const barFill = document.getElementById("bar-fill");
     const startBtn = document.getElementById("start-btn");
-    let handLandmarker;
 
+    let handLandmarker, audioCtx, bgGain;
+    let powerPercent = 60; // Управляется щипком
+    let score = 0;
+    let isPaused = false;
+    let musicOn = false;
+
+    // Переменные способностей Годзё
     let purpleCharge = 0;
-    let blastRadius = 0;
-    let blastX = 0;
-    let blastY = 0;
+    let domainActive = false;
+    let domainTimer = 0;
+    let prevHandX = null, prevHandY = null;
+
+    // Летящие снаряды, взрывы, звезды и враги
+    let projectiles = [];
+    let explosions = [];
+    let enemies = [];
+    let stars = Array.from({length: 70}, () => ({ x: Math.random(), y: Math.random(), r: Math.random()*2 + 1 }));
 
     const HAND_CONNECTIONS = [
       [0,1],[1,2],[2,3],[3,4], [0,5],[5,6],[6,7],[7,8],
@@ -60,15 +73,63 @@
       [13,17],[0,17],[17,18],[18,19],[19,20]
     ];
 
+    // Встроенный звуковой синтезатор (без внешних файлов)
+    function playSound(type) {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const vol = Math.max(0.05, powerPercent / 100);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      if (type === "shoot") {
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(320, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(60, audioCtx.currentTime + 0.4);
+        gain.gain.setValueAtTime(0.4 * vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+      } else if (type === "boom") {
+        osc.type = "square";
+        osc.frequency.setValueAtTime(110, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(25, audioCtx.currentTime + 0.6);
+        gain.gain.setValueAtTime(0.6 * vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.6);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.6);
+      } else if (type === "domain") {
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(140, audioCtx.currentTime);
+        osc.frequency.linearRampToValueAtTime(520, audioCtx.currentTime + 1.2);
+        gain.gain.setValueAtTime(0.5 * vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1.3);
+        osc.start(); osc.stop(audioCtx.currentTime + 1.3);
+      }
+    }
+
+    function toggleMusic() {
+      if (!audioCtx) return;
+      if (!musicOn) {
+        const osc = audioCtx.createOscillator();
+        bgGain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = 110; // Глубокий космический фон
+        bgGain.gain.value = 0.08;
+        osc.connect(bgGain);
+        bgGain.connect(audioCtx.destination);
+        osc.start();
+        musicOn = true;
+      } else if (bgGain) {
+        bgGain.gain.value = bgGain.gain.value > 0 ? 0 : 0.08;
+      }
+    }
+
     async function initAI() {
       try {
         const host = ["https://cdn", "jsdelivr", "net"].join(".");
         const pkg = ["npm", "@mediapipe", "tasks-vision@0.10.14"].join("/");
         const base = `${host}/${pkg}`;
-
         const { HandLandmarker, FilesetResolver } = await import(`${base}/vision_bundle.mjs`);
         const vision = await FilesetResolver.forVisionTasks(`${base}/wasm`);
-
         const gHost = ["https://storage", "googleapis", "com"].join(".");
         const gPath = ["mediapipe-models", "hand_landmarker", "hand_landmarker", "float16", "1", "hand_landmarker.task"].join("/");
         
@@ -77,27 +138,19 @@
           runningMode: "VIDEO",
           numHands: 1
         });
-
         statusText.innerText = "Готово! Нажмите кнопку ниже";
         startBtn.style.display = "inline-block";
       } catch (err) {
-        statusText.style.color = "#ff5252";
         statusText.innerText = "Ошибка ИИ: " + err.message;
       }
     }
 
     startBtn.addEventListener("click", async () => {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
-        video.srcObject = stream;
-        startBtn.style.display = "none";
-        video.addEventListener("loadeddata", () => {
-          statusText.innerText = "Регулятор: 0%";
-          predict();
-        });
-      } catch (err) {
-        statusText.innerText = "Ошибка камеры: " + err.message;
-      }
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+      video.srcObject = stream;
+      startBtn.style.display = "none";
+      video.addEventListener("loadeddata", predict);
     });
 
     function drawOrb(x, y, radius, colorCore, colorGlow) {
@@ -114,23 +167,9 @@
       ctx.restore();
     }
 
-    function drawSkeleton(landmarks) {
-      ctx.strokeStyle = "rgba(0, 230, 118, 0.45)";
-      ctx.lineWidth = 3;
-      for (const [s, e] of HAND_CONNECTIONS) {
-        ctx.beginPath();
-        ctx.moveTo(landmarks[s].x * canvas.width, landmarks[s].y * canvas.height);
-        ctx.lineTo(landmarks[e].x * canvas.width, landmarks[e].y * canvas.height);
-        ctx.stroke();
-      }
-      ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
-      for (const p of landmarks) {
-        ctx.beginPath();
-        ctx.arc(p.x * canvas.width, p.y * canvas.height, 4, 0, 2 * Math.PI);
-        ctx.fill();
-      }
-    }
     let lastVideoTime = -1;
+    let likeCooldown = 0;
+
     function predict() {
       if (video.currentTime !== lastVideoTime) {
         lastVideoTime = video.currentTime;
@@ -140,9 +179,39 @@
         canvas.height = video.videoHeight;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+        // Эффект Расширения Территории (Космос)
+        if (domainActive) {
+          ctx.fillStyle = "rgba(5, 0, 20, 0.78)";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = "#fff";
+          stars.forEach(s => {
+            ctx.beginPath();
+            ctx.arc(s.x * canvas.width, s.y * canvas.height, s.r, 0, Math.PI*2);
+            ctx.fill();
+          });
+          domainTimer--;
+          if (domainTimer <= 0) domainActive = false;
+        }
+
+        // Спавн падающих проклятий (целей)
+        if (!isPaused && Math.random() < 0.03 && enemies.length < 5) {
+          enemies.push({ x: Math.random() * canvas.width, y: -20, r: 22, speed: domainActive ? 0.6 : 2.5 });
+        }
+
+        let shieldX = -100, shieldY = -100, shieldActive = false;
+
         if (results.landmarks && results.landmarks.length > 0) {
           const h = results.landmarks[0];
-          drawSkeleton(h);
+
+          // Скелет руки
+          ctx.strokeStyle = domainActive ? "#00e5ff" : "rgba(0, 230, 118, 0.45)";
+          ctx.lineWidth = 3;
+          for (const [s, e] of HAND_CONNECTIONS) {
+            ctx.beginPath();
+            ctx.moveTo(h[s].x * canvas.width, h[s].y * canvas.height);
+            ctx.lineTo(h[e].x * canvas.width, h[e].y * canvas.height);
+            ctx.stroke();
+          }
 
           const indexUp = h[8].y < h[6].y - 0.02;
           const middleUp = h[12].y < h[10].y - 0.02;
@@ -152,87 +221,149 @@
           const thumbDist = Math.hypot(h[4].x - h[5].x, h[4].y - h[5].y);
           const isThumbUp = (h[4].y < h[3].y - 0.03) && (h[4].y < h[5].y - 0.05) && (thumbDist > 0.11);
 
-          const ix = h[8].x * canvas.width;
-          const iy = h[8].y * canvas.height;
-          const mx = h[12].x * canvas.width;
-          const my = h[12].y * canvas.height;
+          const ix = h[8].x * canvas.width, iy = h[8].y * canvas.height;
+          const mx = h[12].x * canvas.width, my = h[12].y * canvas.height;
+          const palmX = h[9].x * canvas.width, palmY = h[9].y * canvas.height;
+
+          // Расчет скорости взмаха руки
+          let vx = 0, vy = 0, speed = 0;
+          if (prevHandX !== null) {
+            vx = palmX - prevHandX;
+            vy = palmY - prevHandY;
+            speed = Math.hypot(vx, vy);
+          }
+          prevHandX = palmX; prevHandY = palmY;
+
+          // Увеличенный порог слияния (0.095) — достаточно приложить пальцы рядом!
           const twoFingersDist = Math.hypot(h[8].x - h[12].x, h[8].y - h[12].y);
+          const scale = 0.6 + (powerPercent / 100);
 
           if (indexUp && !middleUp && !ringUp && !pinkyUp) {
-            purpleCharge = 0;
+            isPaused = false; purpleCharge = 0;
             gestureBox.style.color = "#00b0ff";
             gestureBox.innerText = "🔵 ТЕХНИКА: СИНИЙ (АО)";
-            drawOrb(ix, iy - 25, 45, "#00b0ff", "rgba(0, 145, 234, 0.4)");
+            drawOrb(ix, iy - 25, 42 * scale, "#00b0ff", "rgba(0, 145, 234, 0.4)");
 
           } else if (indexUp && middleUp && !ringUp && !pinkyUp) {
-            if (twoFingersDist < 0.055) {
-              purpleCharge += 3;
-              const cx = (ix + mx) / 2;
-              const cy = (iy + my) / 2 - 30;
-              const currentSize = Math.min(110, 45 + purpleCharge);
+            isPaused = false;
+            if (twoFingersDist < 0.095) {
+              // ФИОЛЕТОВЫЙ СФЕРИЧЕСКИЙ ЗАРЯД
+              purpleCharge += 1;
+              const cx = (ix + mx) / 2, cy = (iy + my) / 2 - 30;
+              const orbSize = Math.min(95, (40 + purpleCharge * 0.6)) * scale;
+
+              drawOrb(cx, cy, orbSize, "#d500f9", "rgba(170, 0, 255, 0.65)");
+
+              // Если держим 2.5 секунды (75 кадров) -> РАСШИРЕНИЕ ТЕРРИТОРИИ
+              if (purpleCharge > 75 && !domainActive) {
+                domainActive = true;
+                domainTimer = 240; // ~8 секунд космоса
+                playSound("domain");
+                flash.style.opacity = "0.9";
+                setTimeout(() => { flash.style.opacity = "0"; }, 250);
+              }
 
               gestureBox.style.color = "#e040fb";
-              gestureBox.innerText = purpleCharge < 65 ? `🟣 ФИОЛЕТОВЫЙ: ${Math.min(100, Math.round(purpleCharge/0.65))}%` : "💥 ПУСТОЙ ФИОЛЕТОВЫЙ!";
-              drawOrb(cx, cy, currentSize, "#d500f9", "rgba(170, 0, 255, 0.6)");
+              gestureBox.innerText = domainActive ? "🌌 ТЕРРИТОРИЯ: БЕЗГРАНИЧНАЯ ПУСТОТА!" : `🟣 ФИОЛЕТОВЫЙ ГОТОВ (Взмахните для броска!)`;
 
-              if (purpleCharge >= 65 && blastRadius === 0) {
-                blastRadius = 30;
-                blastX = cx;
-                blastY = cy;
-                flash.style.opacity = "0.85";
-                setTimeout(() => { flash.style.opacity = "0"; }, 180);
+              // ЕСЛИ РЕЗКО ВЗМАХНУЛИ РУКОЙ -> ВЫСТРЕЛ И ПОЛЕТ!
+              if (speed > 28 && purpleCharge > 10) {
+                const norm = Math.max(1, speed);
+                projectiles.push({
+                  x: cx, y: cy,
+                  vx: (vx / norm) * 22,
+                  vy: (vy / norm) * 22 - 4,
+                  r: orbSize,
+                  life: 45
+                });
+                playSound("shoot");
+                purpleCharge = 0;
               }
             } else {
               purpleCharge = 0;
               gestureBox.style.color = "#ff5252";
-              gestureBox.innerText = "🔵🔴 СИНИЙ И КРАСНЫЙ";
-              drawOrb(ix, iy - 20, 40, "#00b0ff", "rgba(0, 145, 234, 0.4)");
-              drawOrb(mx, my - 20, 40, "#ff1744", "rgba(213, 0, 0, 0.4)");
+              gestureBox.innerText = "🔵🔴 СИНИЙ + КРАСНЫЙ (Приложите пальцы рядом)";
+              drawOrb(ix, iy - 20, 36 * scale, "#00b0ff", "rgba(0, 145, 234, 0.4)");
+              drawOrb(mx, my - 20, 36 * scale, "#ff1744", "rgba(213, 0, 0, 0.4)");
             }
 
           } else if (!indexUp && !middleUp && !ringUp && !pinkyUp) {
             purpleCharge = 0;
             if (isThumbUp) {
+              isPaused = false;
               gestureBox.style.color = "#00e676";
-              gestureBox.innerText = "👍 КОМАНДА: ЛАЙК (ОК)";
+              gestureBox.innerText = "👍 МУЗЫКА КОСМОСА (ВКЛ/ВЫКЛ)";
+              if (likeCooldown === 0) { toggleMusic(); likeCooldown = 40; }
             } else {
+              isPaused = true;
               gestureBox.style.color = "#ff9100";
-              gestureBox.innerText = "✊ КОМАНДА: КУЛАК (ПАУЗА)";
+              gestureBox.innerText = "✊ КУЛАК: ВРЕМЯ ОСТАНОВЛЕНО";
             }
 
           } else if (indexUp && middleUp && ringUp && pinkyUp) {
-            purpleCharge = 0;
-            gestureBox.style.color = "#00e676";
-            gestureBox.innerText = "🖐 КОМАНДА: ОТКРЫТАЯ ЛАДОНЬ";
+            isPaused = false; purpleCharge = 0;
+            shieldActive = true; shieldX = palmX; shieldY = palmY;
+            gestureBox.style.color = "#00e5ff";
+            gestureBox.innerText = "🖐 ЩИТ БЕСКОНЕЧНОСТИ АКТИВЕН";
+            drawOrb(palmX, palmY, 90 * scale, "rgba(0, 229, 255, 0.25)", "rgba(0, 176, 255, 0.5)");
 
           } else {
-            purpleCharge = 0;
+            isPaused = false; purpleCharge = 0;
             gestureBox.style.color = "#fff";
-            gestureBox.innerText = "👌 РЕЖИМ РЕГУЛИРОВКИ";
+            gestureBox.innerText = "👌 РЕГУЛЯТОР МОЩИ И ГРОМКОСТИ";
           }
 
-          if (!gestureBox.innerText.includes("ПАУЗА")) {
+          if (!isPaused) {
             const pinchDist = Math.hypot(h[4].x - h[8].x, h[4].y - h[8].y);
-            let percent = Math.round(((pinchDist - 0.04) / 0.22) * 100);
-            percent = Math.max(0, Math.min(100, percent));
-
-            statusText.innerText = `Уровень регулятора: ${percent}%`;
-            barFill.style.width = `${percent}%`;
+            powerPercent = Math.max(10, Math.min(100, Math.round(((pinchDist - 0.04) / 0.22) * 100)));
+            barFill.style.width = `${powerPercent}%`;
           }
-
+          statusText.innerText = `Мощь: ${powerPercent}% | Уничтожено проклятий: ${score}`;
         } else {
-          gestureBox.style.color = "#888";
+          prevHandX = null;
           gestureBox.innerText = "Покажите руку камере";
-          purpleCharge = 0;
         }
 
-        if (blastRadius > 0) {
-          drawOrb(blastX, blastY, blastRadius, "#e040fb", "rgba(213, 0, 249, 0.8)");
-          blastRadius += 45;
-          if (blastRadius > canvas.width * 1.5) {
-            blastRadius = 0;
-            purpleCharge = 0;
+        if (likeCooldown > 0) likeCooldown--;
+
+        // Обновление и полет выпущенных Фиолетовых сфер
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+          let p = projectiles[i];
+          p.x += p.vx; p.y += p.vy; p.life--;
+          drawOrb(p.x, p.y, p.r, "#e040fb", "rgba(213, 0, 249, 0.85)");
+
+          // Взрыв при попадании в край экрана, врага или в конце полета
+          let hitEnemy = enemies.some(en => Math.hypot(en.x - p.x, en.y - p.y) < p.r + en.r);
+          if (p.life <= 0 || p.x < 0 || p.x > canvas.width || p.y < 0 || hitEnemy) {
+            explosions.push({ x: p.x, y: p.y, r: p.r, maxR: p.r * 3.2 });
+            playSound("boom");
+            flash.style.opacity = "0.7";
+            setTimeout(() => { flash.style.opacity = "0"; }, 120);
+            projectiles.splice(i, 1);
           }
+        }
+
+        // Отрисовка взрывов и уничтожение врагов в радиусе взрыва
+        for (let i = explosions.length - 1; i >= 0; i--) {
+          let ex = explosions[i];
+          drawOrb(ex.x, ex.y, ex.r, "#ffffff", "rgba(213, 0, 249, 0.9)");
+          enemies = enemies.filter(en => {
+            if (Math.hypot(en.x - ex.x, en.y - ex.y) < ex.r + en.r) { score++; return false; }
+            return true;
+          });
+          ex.r += 25;
+          if (ex.r > ex.maxR) explosions.splice(i, 1);
+        }
+
+        // Движение врагов (проклятий) и отскок от Щита
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          let en = enemies[i];
+          if (!isPaused) en.y += en.speed;
+          if (shieldActive && Math.hypot(en.x - shieldX, en.y - shieldY) < 95) {
+            en.y -= 15; // Отталкиваем щитом!
+          }
+          drawOrb(en.x, en.y, en.r, "#ff1744", "rgba(100, 0, 0, 0.8)");
+          if (en.y > canvas.height + 30) enemies.splice(i, 1);
         }
       }
       requestAnimationFrame(predict);
@@ -242,3 +373,4 @@
   </script>
 </body>
 </html>
+
