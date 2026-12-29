@@ -6,9 +6,11 @@
   <title>Регулятор жестами</title>
   <style>
     body { margin: 0; background: #111; color: #fff; font-family: sans-serif; text-align: center; overflow: hidden; }
-    video { width: 100vw; height: 70vh; object-fit: cover; transform: scaleX(-1); }
-    #ui { padding: 20px; }
-    #bar-bg { width: 80%; height: 24px; background: #333; margin: 10px auto; border-radius: 12px; overflow: hidden; }
+    video { width: 100vw; height: 65vh; object-fit: cover; transform: scaleX(-1); background: #000; }
+    #ui { padding: 15px; }
+    #status { font-size: 18px; margin-bottom: 10px; color: #00e676; }
+    #log { font-size: 13px; color: #aaa; margin-bottom: 12px; min-height: 18px; }
+    #bar-bg { width: 85%; height: 24px; background: #333; margin: 0 auto 10px; border-radius: 12px; overflow: hidden; }
     #bar-fill { width: 0%; height: 100%; background: #00e676; transition: width 0.05s; }
   </style>
 </head>
@@ -16,51 +18,68 @@
 
   <video id="webcam" autoplay playsinline></video>
   <div id="ui">
-    <h2 id="status">Загрузка нейросети...</h2>
+    <div id="status">Шаг 1/4: Запуск скрипта...</div>
+    <div id="log">Подключение к серверу библиотеки...</div>
     <div id="bar-bg"><div id="bar-fill"></div></div>
-    <p>Сводите и разводите большой и указательный пальцы</p>
+    <p style="font-size: 14px; color: #ccc;">Сводите и разводите большой и указательный пальцы</p>
   </div>
 
   <script type="module">
-    import { HandLandmarker, FilesetResolver } from "https://jsdelivr.net";
-
-    const video = document.getElementById("webcam");
     const statusText = document.getElementById("status");
+    const logText = document.getElementById("log");
+    const video = document.getElementById("webcam");
     const barFill = document.getElementById("bar-fill");
-    let handLandmarker;
 
-    async function initAI() {
+    function showError(step, err) {
+      statusText.style.color = "#ff5252";
+      statusText.innerText = "Ошибка на этапе: " + step;
+      logText.innerText = err.message || String(err);
+    }
+
+    async function main() {
       try {
-        const vision = await FilesetResolver.forVisionTasks(
-          "https://jsdelivr.net/wasm"
-        );
-        handLandmarker = await HandLandmarker.createFromOptions(vision, {
+        // Шаг 1: Загрузка кода библиотеки
+        const base = "https://jsdelivr.net";
+        const { HandLandmarker, FilesetResolver } = await import(base + "/vision_bundle.mjs");
+
+        // Шаг 2: Загрузка движка WebAssembly
+        statusText.innerText = "Шаг 2/4: Загрузка движка ИИ...";
+        logText.innerText = "Скачивание системных файлов (WASM)...";
+        const vision = await FilesetResolver.forVisionTasks(base + "/wasm");
+
+        // Шаг 3: Загрузка модели распознавания руки
+        statusText.innerText = "Шаг 3/4: Загрузка нейросети руки...";
+        logText.innerText = "Скачивание модели (~16 МБ), подождите 5-15 сек...";
+        const modelUrl = "https://googleapis.com";
+        
+        const handLandmarker = await HandLandmarker.createFromOptions(vision, {
           baseOptions: {
-            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+            modelAssetPath: modelUrl,
             delegate: "GPU"
           },
           runningMode: "VIDEO",
           numHands: 1
         });
-        startCamera();
-      } catch (err) {
-        statusText.innerText = "Ошибка загрузки ИИ: " + err.message;
-      }
-    }
 
-    async function startCamera() {
-      try {
+        // Шаг 4: Включение камеры
+        statusText.innerText = "Шаг 4/4: Включение камеры...";
+        logText.innerText = "Нажмите «Разрешить» во всплывающем окне браузера";
         const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
         video.srcObject = stream;
-        video.addEventListener("loadeddata", predict);
-        statusText.innerText = "Покажите руку камере";
+
+        video.addEventListener("loadeddata", () => {
+          statusText.innerText = "Готово! Покажите руку камере";
+          logText.innerText = "Нейросеть работает в реальном времени";
+          predict(handLandmarker);
+        });
+
       } catch (err) {
-        statusText.innerText = "Нет доступа к камере: " + err.message;
+        showError(statusText.innerText, err);
       }
     }
 
     let lastVideoTime = -1;
-    function predict() {
+    function predict(handLandmarker) {
       if (video.currentTime !== lastVideoTime) {
         lastVideoTime = video.currentTime;
         const results = handLandmarker.detectForVideo(video, performance.now());
@@ -78,10 +97,10 @@
           barFill.style.width = `${percent}%`;
         }
       }
-      requestAnimationFrame(predict);
+      requestAnimationFrame(() => predict(handLandmarker));
     }
 
-    initAI();
+    main();
   </script>
 </body>
 </html>
