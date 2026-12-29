@@ -3,112 +3,191 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Регулятор жестами v3.0</title>
+  <title>Скелет и жесты v5.0</title>
   <style>
     body { margin: 0; background: #111; color: #fff; font-family: sans-serif; text-align: center; overflow: hidden; }
-    #version-badge { background: #2979ff; color: #fff; font-weight: bold; font-size: 12px; padding: 4px; letter-spacing: 1px; }
-    video { width: 100vw; height: 60vh; object-fit: cover; transform: scaleX(-1); background: #000; }
+    #version-badge { background: #6200ea; color: #fff; font-weight: bold; font-size: 12px; padding: 4px; letter-spacing: 1px; }
+    
+    /* Контейнер для наложения скелета точно поверх видео */
+    #cam-container { position: relative; width: 100vw; height: 58vh; background: #000; overflow: hidden; }
+    video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+    
     #ui { padding: 12px; }
-    #status { font-size: 18px; margin-bottom: 8px; color: #00e676; }
-    #log { font-size: 12px; color: #aaa; margin-bottom: 10px; min-height: 30px; word-break: break-all; }
-    #bar-bg { width: 85%; height: 24px; background: #333; margin: 0 auto 10px; border-radius: 12px; overflow: hidden; }
+    #gesture-box { font-size: 20px; font-weight: bold; color: #ffea00; margin-bottom: 4px; }
+    #status { font-size: 16px; margin-bottom: 8px; color: #00e676; }
+    #start-btn { background: #2979ff; color: #fff; border: none; padding: 14px 28px; font-size: 16px; font-weight: bold; border-radius: 10px; margin-bottom: 10px; cursor: pointer; display: none; }
+    #bar-bg { width: 85%; height: 22px; background: #333; margin: 0 auto 8px; border-radius: 12px; overflow: hidden; }
     #bar-fill { width: 0%; height: 100%; background: #00e676; transition: width 0.05s; }
+    #hint { font-size: 12px; color: #aaa; }
   </style>
 </head>
 <body>
 
-  <div id="version-badge">ВЕРСИЯ 3.0 — АКТУАЛЬНЫЙ КОД</div>
-  <video id="webcam" autoplay playsinline></video>
+  <div id="version-badge">ВЕРСИЯ 5.0 — СКЕЛЕТ РУКИ + 5 ЖЕСТОВ</div>
+  
+  <div id="cam-container">
+    <video id="webcam" autoplay playsinline></video>
+    <canvas id="canvas"></canvas>
+  </div>
+
   <div id="ui">
-    <div id="status">Шаг 1/4: Запуск скрипта...</div>
-    <div id="log">Подготовка...</div>
+    <div id="gesture-box">Жест: ожидание...</div>
+    <div id="status">Загрузка нейросети...</div>
+    <button id="start-btn">ВКЛЮЧИТЬ КАМЕРУ</button>
     <div id="bar-bg"><div id="bar-fill"></div></div>
-    <p style="font-size: 14px; color: #ccc;">Сводите и разводите большой и указательный пальцы</p>
+    <div id="hint">Жесты: ✊ Кулак | 🖐 Ладонь | ✌️ Два пальца | 👍 Класс | 👌 Регулировка</div>
   </div>
 
   <script type="module">
     const statusText = document.getElementById("status");
-    const logText = document.getElementById("log");
+    const gestureBox = document.getElementById("gesture-box");
     const video = document.getElementById("webcam");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
     const barFill = document.getElementById("bar-fill");
+    const startBtn = document.getElementById("start-btn");
+    let handLandmarker;
 
-    function showError(step, err) {
-      statusText.style.color = "#ff5252";
-      statusText.innerText = "Ошибка на этапе: " + step;
-      logText.innerText = err.message || String(err);
-    }
+    // Соединения точек кисти для отрисовки скелета
+    const HAND_CONNECTIONS = [
+      [0,1],[1,2],[2,3],[3,4],       // Большой
+      [0,5],[5,6],[6,7],[7,8],       // Указательный
+      [5,9],[9,10],[10,11],[11,12],  // Средний
+      [9,13],[13,14],[14,15],[15,16],// Безымянный
+      [13,17],[0,17],[17,18],[18,19],[19,20] // Мизинец и ладонь
+    ];
 
-    async function main() {
+    async function initAI() {
       try {
         const host = ["https://cdn", "jsdelivr", "net"].join(".");
         const pkg = ["npm", "@mediapipe", "tasks-vision@0.10.14"].join("/");
         const base = `${host}/${pkg}`;
-        const libUrl = `${base}/vision_bundle.mjs`;
 
-        logText.innerText = "Загрузка: " + libUrl;
-        const { HandLandmarker, FilesetResolver } = await import(libUrl);
-
-        // Шаг 2
-        statusText.innerText = "Шаг 2/4: Загрузка движка ИИ...";
-        logText.innerText = "Скачивание системных файлов (WASM)...";
+        const { HandLandmarker, FilesetResolver } = await import(`${base}/vision_bundle.mjs`);
         const vision = await FilesetResolver.forVisionTasks(`${base}/wasm`);
 
-        // Шаг 3
-        statusText.innerText = "Шаг 3/4: Загрузка нейросети руки...";
-        logText.innerText = "Скачивание модели (~16 МБ), подождите...";
         const gHost = ["https://storage", "googleapis", "com"].join(".");
         const gPath = ["mediapipe-models", "hand_landmarker", "hand_landmarker", "float16", "1", "hand_landmarker.task"].join("/");
-        const modelUrl = `${gHost}/${gPath}`;
         
-        const handLandmarker = await HandLandmarker.createFromOptions(vision, {
+        handLandmarker = await HandLandmarker.createFromOptions(vision, {
           baseOptions: {
-            modelAssetPath: modelUrl,
+            modelAssetPath: `${gHost}/${gPath}`,
             delegate: "GPU"
           },
           runningMode: "VIDEO",
           numHands: 1
         });
 
-        // Шаг 4
-        statusText.innerText = "Шаг 4/4: Включение камеры...";
-        logText.innerText = "Нажмите «Разрешить» для доступа к камере";
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
-        video.srcObject = stream;
-
-        video.addEventListener("loadeddata", () => {
-          statusText.innerText = "Готово! Покажите руку камере";
-          logText.innerText = "Нейросеть работает в реальном времени";
-          predict(handLandmarker);
-        });
-
+        statusText.innerText = "Нейросеть готова! Нажмите кнопку";
+        startBtn.style.display = "inline-block";
       } catch (err) {
-        showError(statusText.innerText, err);
+        statusText.style.color = "#ff5252";
+        statusText.innerText = "Ошибка ИИ: " + err.message;
       }
     }
 
+    startBtn.addEventListener("click", async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+        video.srcObject = stream;
+        startBtn.style.display = "none";
+        video.addEventListener("loadeddata", () => {
+          statusText.innerText = "Регулятор: 0%";
+          predict();
+        });
+      } catch (err) {
+        statusText.innerText = "Ошибка камеры: " + err.message;
+      }
+    });
+
+    // Функция отрисовки скелета
+    function drawSkeleton(landmarks) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Рисуем линии (кости)
+      ctx.strokeStyle = "#00e676";
+      ctx.lineWidth = 4;
+      for (const [startIdx, endIdx] of HAND_CONNECTIONS) {
+        const p1 = landmarks[startIdx];
+        const p2 = landmarks[endIdx];
+        ctx.beginPath();
+        ctx.moveTo(p1.x * canvas.width, p1.y * canvas.height);
+        ctx.lineTo(p2.x * canvas.width, p2.y * canvas.height);
+        ctx.stroke();
+      }
+
+      // Рисуем точки (суставы)
+      ctx.fillStyle = "#ff1744";
+      for (const point of landmarks) {
+        ctx.beginPath();
+        ctx.arc(point.x * canvas.width, point.y * canvas.height, 6, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+    }
+
+    // Функция определения жеста по положению пальцев
+    function detectGesture(hand) {
+      // Проверяем, подняты ли 4 основных пальца (кончик выше среднего сустава)
+      const indexUp = hand[8].y < hand[6].y;
+      const middleUp = hand[12].y < hand[10].y;
+      const ringUp = hand[16].y < hand[14].y;
+      const pinkyUp = hand[20].y < hand[18].y;
+      
+      // Большой палец направлен вверх (кончик выше основания указательного пальца)
+      const thumbUp = hand[4].y < hand[3].y && hand[4].y < hand[5].y;
+
+      if (!indexUp && !middleUp && !ringUp && !pinkyUp) {
+        if (thumbUp) return "👍 КОМАНДА: ПОДТВЕРДИТЬ (ОК)";
+        return "✊ КОМАНДА: СТОП / ПАУЗА";
+      }
+      if (indexUp && middleUp && ringUp && pinkyUp) {
+        return "🖐 КОМАНДА: СТАРТ / АКТИВНО";
+      }
+      if (indexUp && middleUp && !ringUp && !pinkyUp) {
+        return "✌️ КОМАНДА: СЛЕДУЮЩИЙ РЕЖИМ";
+      }
+      return "👌 РЕЖИМ РЕГУЛИРОВКИ";
+    }
+
     let lastVideoTime = -1;
-    function predict(handLandmarker) {
+    function predict() {
       if (video.currentTime !== lastVideoTime) {
         lastVideoTime = video.currentTime;
         const results = handLandmarker.detectForVideo(video, performance.now());
 
         if (results.landmarks && results.landmarks.length > 0) {
           const hand = results.landmarks[0];
-          const thumb = hand[4];
-          const index = hand[8];
+          
+          // 1. Рисуем скелет
+          drawSkeleton(hand);
 
-          const distance = Math.hypot(thumb.x - index.x, thumb.y - index.y);
-          let percent = Math.round(((distance - 0.03) / 0.22) * 100);
-          percent = Math.max(0, Math.min(100, percent));
+          // 2. Определяем жест
+          const gesture = detectGesture(hand);
+          gestureBox.innerText = gesture;
 
-          statusText.innerText = `Уровень: ${percent}%`;
-          barFill.style.width = `${percent}%`;
+          // 3. Регулируем ползунок (если не показан Кулак/Пауза)
+          if (!gesture.includes("ПАУЗА")) {
+            const thumb = hand[4];
+            const index = hand[8];
+            const distance = Math.hypot(thumb.x - index.x, thumb.y - index.y);
+            let percent = Math.round(((distance - 0.03) / 0.22) * 100);
+            percent = Math.max(0, Math.min(100, percent));
+
+            statusText.innerText = `Уровень: ${percent}%`;
+            barFill.style.width = `${percent}%`;
+          }
+        } else {
+          // Очищаем скелет, если рука убрана из кадра
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          gestureBox.innerText = "Рука не в кадре";
         }
       }
-      requestAnimationFrame(() => predict(handLandmarker));
+      requestAnimationFrame(predict);
     }
 
-    main();
+    initAI();
   </script>
 </body>
 </html>
