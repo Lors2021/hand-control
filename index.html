@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Регулятор жестами</title>
+  <style>
+    body { margin: 0; background: #111; color: #fff; font-family: sans-serif; text-align: center; overflow: hidden; }
+    video { width: 100vw; height: 70vh; object-fit: cover; transform: scaleX(-1); }
+    #ui { padding: 20px; }
+    #bar-bg { width: 80%; height: 24px; background: #333; margin: 10px auto; border-radius: 12px; overflow: hidden; }
+    #bar-fill { width: 0%; height: 100%; background: #00e676; transition: width 0.05s; }
+  </style>
+</head>
+<body>
+
+  <video id="webcam" autoplay playsinline></video>
+  <div id="ui">
+    <h2 id="status">Загрузка нейросети...</h2>
+    <div id="bar-bg"><div id="bar-fill"></div></div>
+    <p>Сводите и разводите большой и указательный пальцы</p>
+  </div>
+
+  <script type="module">
+    import { HandLandmarker, FilesetResolver } from "https://jsdelivr.net";
+
+    const video = document.getElementById("webcam");
+    const statusText = document.getElementById("status");
+    const barFill = document.getElementById("bar-fill");
+    let handLandmarker;
+
+    async function initAI() {
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://jsdelivr.net"
+      );
+      handLandmarker = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: "https://googleapis.com",
+          delegate: "GPU"
+        },
+        runningMode: "VIDEO",
+        numHands: 1
+      });
+      startCamera();
+    }
+
+    async function startCamera() {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+      video.srcObject = stream;
+      video.addEventListener("loadeddata", predict);
+      statusText.innerText = "Покажите руку камере";
+    }
+
+    let lastVideoTime = -1;
+    function predict() {
+      if (video.currentTime !== lastVideoTime) {
+        lastVideoTime = video.currentTime;
+        const results = handLandmarker.detectForVideo(video, performance.now());
+
+        if (results.landmarks && results.landmarks.length > 0) {
+          const hand = results.landmarks[0];
+          const thumb = hand[4];
+          const index = hand[8];
+
+          const distance = Math.hypot(thumb.x - index.x, thumb.y - index.y);
+          let percent = Math.round(((distance - 0.03) / 0.22) * 100);
+          percent = Math.max(0, Math.min(100, percent));
+
+          statusText.innerText = `Уровень: ${percent}%`;
+          barFill.style.width = `${percent}%`;
+        }
+      }
+      requestAnimationFrame(predict);
+    }
+
+    initAI();
+  </script>
+</body>
+</html>
