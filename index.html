@@ -2,81 +2,104 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Hand AI v9.0 — 3 Режима</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#09090b">
+  <title>HandVision Studio</title>
   <style>
-    body { margin: 0; background: #05050a; color: #fff; font-family: sans-serif; text-align: center; overflow: hidden; user-select: none; }
-    #top-bar { display: flex; justify-content: space-between; align-items: center; background: #1a1a2e; padding: 5px 10px; font-size: 11px; font-weight: bold; }
-    .top-btn { background: #2979ff; color: #fff; border: none; border-radius: 6px; padding: 4px 8px; font-size: 11px; font-weight: bold; cursor: pointer; }
-    #modes { display: flex; gap: 4px; padding: 6px; background: #0d0d16; }
-    .mode-btn { flex: 1; padding: 8px 4px; font-size: 11px; font-weight: bold; border: 1px solid #333; background: #161625; color: #aaa; border-radius: 8px; cursor: pointer; }
-    .mode-btn.active { background: #651fff; color: #fff; border-color: #b388ff; }
-    #cam-container { position: relative; width: 100vw; height: 56vh; background: #000; overflow: hidden; }
-    video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-    #flash { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: radial-gradient(circle, #fff 15%, #d500f9 65%, transparent 100%); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
-    #ui { padding: 8px 12px; }
-    #gesture-box { font-size: 17px; font-weight: bold; color: #00e5ff; margin-bottom: 4px; }
-    #status { font-size: 13px; margin-bottom: 6px; color: #ccc; }
-    #start-btn { background: #00c853; color: #000; border: none; padding: 12px 24px; font-size: 15px; font-weight: bold; border-radius: 10px; margin-bottom: 6px; cursor: pointer; display: none; }
-    #bar-bg { width: 85%; height: 14px; background: #222; margin: 0 auto 6px; border-radius: 10px; overflow: hidden; }
-    #bar-fill { width: 50%; height: 100%; background: #00e676; transition: width 0.05s; }
-    #hint { font-size: 11px; color: #999; line-height: 1.3; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; background: #09090b; color: #f4f4f5; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; height: 100dvh; display: flex; flex-direction: column; }
+    
+    /* Верхняя панель */
+    header { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; background: rgba(24, 24, 27, 0.85); backdrop-filter: blur(12px); border-bottom: 1px solid #27272a; z-index: 10; }
+    .brand { font-weight: 700; font-size: 15px; letter-spacing: 0.5px; display: flex; align-items: center; gap: 6px; }
+    .badge { background: #2563eb; font-size: 10px; padding: 2px 6px; border-radius: 6px; }
+    .icon-btn { background: #27272a; color: #e4e4e7; border: 1px solid #3f3f46; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+
+    /* Экран камеры */
+    #viewport { position: relative; flex: 1; background: #000; overflow: hidden; }
+    video, canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+    
+    /* Плавающий статус поверх камеры */
+    #hud-pill { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: rgba(9, 9, 11, 0.75); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.12); padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 600; color: #38bdf8; white-space: nowrap; z-index: 5; }
+
+    /* Кнопка запуска по центру */
+    #start-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; background: rgba(9,9,11,0.85); z-index: 8; padding: 20px; text-align: center; }
+    #start-btn { background: linear-gradient(135deg, #3b82f6, #8b5cf6); color: #fff; border: none; padding: 14px 32px; font-size: 16px; font-weight: 700; border-radius: 14px; cursor: pointer; box-shadow: 0 8px 25px rgba(59, 130, 246, 0.4); display: none; }
+
+    /* Нижняя панель управления */
+    #controls { background: #121215; border-top: 1px solid #27272a; padding: 12px 16px 18px; display: flex; flex-direction: column; gap: 12px; z-index: 10; }
+    
+    .segmented { display: flex; background: #1e1e24; padding: 4px; border-radius: 12px; gap: 4px; }
+    .seg-btn { flex: 1; padding: 9px; border: none; background: transparent; color: #a1a1aa; font-size: 13px; font-weight: 600; border-radius: 9px; cursor: pointer; transition: 0.2s; }
+    .seg-btn.active { background: #27272a; color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+
+    /* Слайдер затемнения */
+    .slider-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: #d4d4d8; }
+    input[type="range"] { flex: 1; accent-color: #3b82f6; height: 6px; background: #27272a; border-radius: 4px; }
+
+    /* Дополнительные кнопки */
+    .action-row { display: flex; gap: 8px; }
+    .act-btn { flex: 1; background: #1e1e24; color: #e4e4e7; border: 1px solid #2e2e36; padding: 10px; border-radius: 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .act-btn.on { background: rgba(59, 130, 246, 0.2); border-color: #3b82f6; color: #60a5fa; }
   </style>
 </head>
 <body>
 
-  <div id="top-bar">
-    <span>ВЕРСИЯ 9.0 (2 РУКИ)</span>
-    <div>
-      <button class="top-btn" id="dim-btn" style="background:#333;">🌑 Затемнить: ВЫКЛ</button>
-      <button class="top-btn" onclick="location.replace(location.pathname+'?v='+Date.now())">🔄 Обновить</button>
+  <header>
+    <div class="brand">HandVision <span class="badge">v10.0</span></div>
+    <button class="icon-btn" onclick="location.replace(location.pathname+'?v='+Date.now())">🔄 Обновить</button>
+  </header>
+
+  <div id="viewport">
+    <video id="webcam" autoplay playsinline></video>
+    <canvas id="canvas"></canvas>
+    <div id="hud-pill">Инициализация ИИ...</div>
+    
+    <div id="start-overlay">
+      <p id="load-msg" style="color:#a1a1aa; margin-bottom:16px;">Загрузка нейросети распознавания рук...</p>
+      <button id="start-btn">Запустить камеру</button>
     </div>
   </div>
 
-  <div id="modes">
-    <button class="mode-btn active" data-mode="normal">🖐 Обычный</button>
-    <button class="mode-btn" data-mode="gojo">🤞 Годзё</button>
-    <button class="mode-btn" data-mode="frame">🖼️ Рамка (2 руки)</button>
+  <div id="controls">
+    <div class="segmented">
+      <button class="seg-btn active" data-mode="skeleton">🖐 Скелет и жесты</button>
+      <button class="seg-btn" data-mode="pixel">🔲 Рамка-пиксели</button>
+    </div>
+
+    <div class="slider-row">
+      <span>🌑 Затемнение</span>
+      <input type="range" id="dim-slider" min="0" max="98" value="0">
+      <span id="dim-val" style="width: 36px; text-align: right;">0%</span>
+    </div>
+
+    <div class="action-row">
+      <button class="act-btn" id="invert-frame-btn" style="display:none;">🔄 Пиксели: Внутри рамки</button>
+      <button class="act-btn" id="snap-btn">📸 Сделать снимок</button>
+    </div>
   </div>
 
-  <div id="cam-container">
-    <video id="webcam" autoplay playsinline></video>
-    <canvas id="canvas"></canvas>
-    <div id="flash"></div>
-  </div>
-
-  <div id="ui">
-    <div id="gesture-box">Ожидание руки...</div>
-    <div id="status">Загрузка нейросети (2 руки)...</div>
-    <button id="start-btn">ВКЛЮЧИТЬ КАМЕРУ И ЗВУК</button>
-    <div id="bar-bg"><div id="bar-fill"></div></div>
-    <div id="hint">Обычный: отслеживает 2 руки и жесты. Нажмите «Затемнить», чтобы оставить только скелет.</div>
-  </div>
   <script type="module">
-    const statusText = document.getElementById("status");
-    const gestureBox = document.getElementById("gesture-box");
-    const hintText = document.getElementById("hint");
     const video = document.getElementById("webcam");
     const canvas = document.getElementById("canvas");
-    const ctx = canvas.getContext("2d");
-    const flash = document.getElementById("flash");
-    const barFill = document.getElementById("bar-fill");
+    const ctx = canvas.getContext("2d", { alpha: false });
+    const hudPill = document.getElementById("hud-pill");
+    const startOverlay = document.getElementById("start-overlay");
+    const loadMsg = document.getElementById("load-msg");
     const startBtn = document.getElementById("start-btn");
-    const dimBtn = document.getElementById("dim-btn");
+    const dimSlider = document.getElementById("dim-slider");
+    const dimVal = document.getElementById("dim-val");
+    const invertBtn = document.getElementById("invert-frame-btn");
+    const snapBtn = document.getElementById("snap-btn");
 
-    const offCanvas = document.createElement("canvas");
-    const offCtx = offCanvas.getContext("2d");
+    // Скрытый маленький холст для быстрой пикселизации без тормозов
+    const pixCanvas = document.createElement("canvas");
+    const pixCtx = pixCanvas.getContext("2d");
 
-    let handLandmarker, audioCtx;
-    let currentMode = "normal";
-    let dimLevel = 0;
-    let powerPercent = 60, score = 0;
-    let purpleCharge = 0, domainActive = false, domainTimer = 0;
-    let prevHandX = null, prevHandY = null;
-    let projectiles = [], explosions = [], enemies = [];
-    let stars = Array.from({length: 70}, () => ({
-      x: Math.random(), y: Math.random(), r: Math.random() * 2 + 1
-    }));
+    let handLandmarker;
+    let mode = "skeleton"; // skeleton | pixel
+    let dimOpacity = 0;
+    let pixelOutside = false; // false = пиксели внутри рамки, true = пиксели снаружи рамки
 
     const HAND_CONNECTIONS = [
       [0,1],[1,2],[2,3],[3,4], [0,5],[5,6],[6,7],[7,8],
@@ -84,57 +107,36 @@
       [13,17],[0,17],[17,18],[18,19],[19,20]
     ];
 
-    dimBtn.addEventListener("click", () => {
-      if (dimLevel === 0) {
-        dimLevel = 0.75; dimBtn.innerText = "🌑 Затемнить: 75%"; dimBtn.style.background = "#651fff";
-      } else if (dimLevel === 0.75) {
-        dimLevel = 0.97; dimBtn.innerText = "🌑 Затемнить: 97%";
-      } else {
-        dimLevel = 0; dimBtn.innerText = "🌑 Затемнить: ВЫКЛ"; dimBtn.style.background = "#333";
-      }
+    // Плавный тумблер затемнения
+    dimSlider.addEventListener("input", (e) => {
+      dimOpacity = e.target.value / 100;
+      dimVal.innerText = `${e.target.value}%`;
     });
 
-    document.querySelectorAll(".mode-btn").forEach(btn => {
+    // Переключение режимов
+    document.querySelectorAll(".seg-btn").forEach(btn => {
       btn.addEventListener("click", () => {
-        document.querySelectorAll(".mode-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".seg-btn").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
-        currentMode = btn.dataset.mode;
-        domainActive = false; purpleCharge = 0; projectiles = []; enemies = [];
-        if (currentMode === "normal") hintText.innerText = "Обычный: отслеживает 2 руки и скелеты.";
-        if (currentMode === "gojo") hintText.innerText = "Годзё: ☝️ Синий | ✌️ Красный | 🤞 Рядом = Фиолетовый";
-        if (currentMode === "frame") hintText.innerText = "Рамка: сложите большие и указательные пальцы ОБОИХ рук!";
+        mode = btn.dataset.mode;
+        invertBtn.style.display = mode === "pixel" ? "block" : "none";
       });
     });
 
-    function playSound(type) {
-      if (!audioCtx) return;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      const vol = Math.max(0.05, powerPercent / 100);
-      osc.connect(gain); gain.connect(audioCtx.destination);
-      if (type === "shoot") {
-        osc.type = "sawtooth";
-        osc.frequency.setValueAtTime(320, audioCtx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(60, audioCtx.currentTime + 0.4);
-        gain.gain.setValueAtTime(0.4 * vol, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
-        osc.start(); osc.stop(audioCtx.currentTime + 0.4);
-      } else if (type === "boom") {
-        osc.type = "square";
-        osc.frequency.setValueAtTime(110, audioCtx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(25, audioCtx.currentTime + 0.6);
-        gain.gain.setValueAtTime(0.6 * vol, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.6);
-        osc.start(); osc.stop(audioCtx.currentTime + 0.6);
-      } else if (type === "domain") {
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(140, audioCtx.currentTime);
-        osc.frequency.linearRampToValueAtTime(520, audioCtx.currentTime + 1.2);
-        gain.gain.setValueAtTime(0.5 * vol, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1.3);
-        osc.start(); osc.stop(audioCtx.currentTime + 1.3);
-      }
-    }
+    // Кнопка "Наоборот" для рамки (пиксели внутри или снаружи)
+    invertBtn.addEventListener("click", () => {
+      pixelOutside = !pixelOutside;
+      invertBtn.classList.toggle("on", pixelOutside);
+      invertBtn.innerText = pixelOutside ? "🔄 Пиксели: Вокруг рамки" : "🔄 Пиксели: Внутри рамки";
+    });
+
+    // Сохранение фотоснимок экрана
+    snapBtn.addEventListener("click", () => {
+      const link = document.createElement("a");
+      link.download = `handvision-${Date.now()}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    });
 
     async function initAI() {
       try {
@@ -151,52 +153,48 @@
           runningMode: "VIDEO",
           numHands: 2
         });
-        statusText.innerText = "Готово! Нажмите кнопку ниже";
+
+        loadMsg.innerText = "Нейросеть готова к работе";
+        hudPill.innerText = "Ожидание запуска";
         startBtn.style.display = "inline-block";
       } catch (err) {
-        statusText.innerText = "Ошибка ИИ: " + err.message;
+        loadMsg.style.color = "#ef4444";
+        loadMsg.innerText = "Ошибка загрузки: " + err.message;
       }
     }
+
     startBtn.addEventListener("click", async () => {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
-      video.srcObject = stream;
-      startBtn.style.display = "none";
-      video.addEventListener("loadeddata", predict);
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }
+        });
+        video.srcObject = stream;
+        startOverlay.style.display = "none";
+        video.addEventListener("loadeddata", predict);
+      } catch (err) {
+        loadMsg.innerText = "Нет доступа к камере: " + err.message;
+      }
     });
 
-    function drawOrb(x, y, radius, colorCore, colorGlow) {
-      ctx.save();
-      const grad = ctx.createRadialGradient(x, y, radius * 0.1, x, y, radius);
-      grad.addColorStop(0, "#ffffff");
-      grad.addColorStop(0.35, colorCore);
-      grad.addColorStop(0.75, colorGlow);
-      grad.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    function drawSkeleton(h, color) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 3.5;
+    function drawSkeleton(h, strokeColor, jointColor) {
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
       for (const [s, e] of HAND_CONNECTIONS) {
         ctx.beginPath();
         ctx.moveTo(h[s].x * canvas.width, h[s].y * canvas.height);
         ctx.lineTo(h[e].x * canvas.width, h[e].y * canvas.height);
         ctx.stroke();
       }
-      ctx.fillStyle = "#fff";
+      ctx.fillStyle = jointColor;
       for (const p of h) {
         ctx.beginPath();
-        ctx.arc(p.x * canvas.width, p.y * canvas.height, 4.5, 0, 2 * Math.PI);
+        ctx.arc(p.x * canvas.width, p.y * canvas.height, 4, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    function getBasicGesture(h) {
+    function detectGesture(h) {
       const indexUp = h[8].y < h[6].y - 0.02;
       const middleUp = h[12].y < h[10].y - 0.02;
       const ringUp = h[16].y < h[14].y - 0.02;
@@ -208,7 +206,25 @@
       if (indexUp && middleUp && ringUp && pinkyUp) return "🖐 Ладонь";
       if (indexUp && middleUp && !ringUp && !pinkyUp) return "✌️ Победа";
       if (indexUp && !middleUp && !ringUp && !pinkyUp) return "☝️ Указательный";
-      return "👌 Щипок";
+      
+      const pinch = Math.hypot(h[4].x - h[8].x, h[4].y - h[8].y);
+      const pct = Math.max(0, Math.min(100, Math.round(((pinch - 0.03) / 0.22) * 100)));
+      return `👌 Щипок ${pct}%`;
+    }
+
+    // Быстрая отрисовка пикселизированного слоя
+    function drawPixelatedVideo() {
+      const pixelSize = 18; // Размер квадратиков пикселей
+      const w = Math.max(1, Math.floor(canvas.width / pixelSize));
+      const h = Math.max(1, Math.floor(canvas.height / pixelSize));
+      
+      pixCanvas.width = w;
+      pixCanvas.height = h;
+      pixCtx.drawImage(video, 0, 0, w, h);
+
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(pixCanvas, 0, 0, w, h, 0, 0, canvas.width, canvas.height);
+      ctx.imageSmoothingEnabled = true;
     }
 
     let lastVideoTime = -1;
@@ -218,233 +234,76 @@
         lastVideoTime = video.currentTime;
         const results = handLandmarker.detectForVideo(video, performance.now());
 
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-        if (dimLevel > 0) {
-          ctx.fillStyle = `rgba(0, 0, 0, ${dimLevel})`;
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
         }
+
+        // Рисуем базовое видео на холст (нужно для снимков и эффектов)
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
         const hands = results.landmarks || [];
 
-        if (currentMode === "normal") {
-          if (hands.length > 0) {
-            const labels = hands.map((h, idx) => {
-              drawSkeleton(h, idx === 0 ? "#00e676" : "#00b0ff");
-              return `Рука ${idx + 1}: ${getBasicGesture(h)}`;
-            });
-            gestureBox.style.color = "#00e676";
-            gestureBox.innerText = labels.join(" | ");
-
-            const h0 = hands[0];
-            const pinchDist = Math.hypot(h0[4].x - h0[8].x, h0[4].y - h0[8].y);
-            powerPercent = Math.max(0, Math.min(100, Math.round(((pinchDist - 0.03) / 0.22) * 100)));
-            barFill.style.width = `${powerPercent}%`;
-            statusText.innerText = `Рук в кадре: ${hands.length} | Регулятор: ${powerPercent}%`;
-          } else {
-            gestureBox.innerText = "Покажите 1 или 2 руки камере";
-            statusText.innerText = "Ожидание...";
-          }
-        }
-
-        else if (currentMode === "frame") {
+        // РЕЖИМ ПИКСЕЛЬНОЙ РАМКИ (2 РУКИ)
+        if (mode === "pixel") {
           if (hands.length === 2) {
             const h1 = hands[0], h2 = hands[1];
-            const pts = [
-              { x: h1[8].x * canvas.width, y: h1[8].y * canvas.height },
-              { x: h2[8].x * canvas.width, y: h2[8].y * canvas.height },
-              { x: h2[4].x * canvas.width, y: h2[4].y * canvas.height },
-              { x: h1[4].x * canvas.width, y: h1[4].y * canvas.height }
-            ];
+            const xs = [h1[8].x, h2[8].x, h1[4].x, h2[4].x].map(x => x * canvas.width);
+            const ys = [h1[8].y, h2[8].y, h1[4].y, h2[4].y].map(y => y * canvas.height);
 
-            const minX = Math.min(...pts.map(p => p.x));
-            const maxX = Math.max(...pts.map(p => p.x));
-            const minY = Math.min(...pts.map(p => p.y));
-            const maxY = Math.max(...pts.map(p => p.y));
-            const w = maxX - minX, h = maxY - minY;
+            const minX = Math.min(...xs), maxX = Math.max(...xs);
+            const minY = Math.min(...ys), maxY = Math.max(...ys);
+            const rw = maxX - minX, rh = maxY - minY;
 
-            if (w > 25 && h > 25) {
-              offCanvas.width = canvas.width;
-              offCanvas.height = canvas.height;
-              offCtx.filter = "invert(100%) contrast(130%)";
-              offCtx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            if (rw > 20 && rh > 20) {
+              if (!pixelOutside) {
+                // Пиксели ТОЛЬКО внутри рамки
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(minX, minY, rw, rh);
+                ctx.clip();
+                drawPixelatedVideo();
+                ctx.restore();
+              } else {
+                // Пиксели СНАРУЖИ, а внутри рамки чёткое HD-видео
+                drawPixelatedVideo();
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(minX, minY, rw, rh);
+                ctx.clip();
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                ctx.restore();
+              }
 
-              ctx.save();
-              ctx.beginPath();
-              ctx.rect(minX, minY, w, h);
-              ctx.clip();
-              ctx.drawImage(offCanvas, 0, 0);
-              ctx.restore();
-
-              ctx.strokeStyle = "#00e5ff";
-              ctx.lineWidth = 4;
-              ctx.strokeRect(minX, minY, w, h);
-
-              gestureBox.style.color = "#00e5ff";
-              gestureBox.innerText = "🖼️ ИНВЕРСИЯ ВНУТРИ РАМКИ";
-              statusText.innerText = `Зона: ${Math.round(w)}x${Math.round(h)} px`;
+              // Аккуратная рамка по контуру пальцев
+              ctx.strokeStyle = "#38bdf8";
+              ctx.lineWidth = 3;
+              ctx.strokeRect(minX, minY, rw, rh);
+              hudPill.innerText = pixelOutside ? "🔍 Окно резкости активно" : "🔲 Цензура-рамка активна";
             }
-            drawSkeleton(h1, "rgba(0, 230, 118, 0.5)");
-            drawSkeleton(h2, "rgba(0, 176, 255, 0.5)");
           } else {
-            hands.forEach(h => drawSkeleton(h, "#00e676"));
-            gestureBox.style.color = "#ffea00";
-            gestureBox.innerText = "Сложите рамку двумя руками 🫶";
-            statusText.innerText = `Вижу рук: ${hands.length} из 2`;
+            hudPill.innerText = `Сложите рамку двумя руками (${hands.length}/2)`;
           }
         }
-        else if (currentMode === "gojo") {
-          if (domainActive) {
-            ctx.fillStyle = "rgba(5, 0, 20, 0.82)";
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.fillStyle = "#fff";
-            stars.forEach(s => {
-              ctx.beginPath();
-              ctx.arc(s.x * canvas.width, s.y * canvas.height, s.r, 0, Math.PI * 2);
-              ctx.fill();
-            });
-            domainTimer--;
-            if (domainTimer <= 0) domainActive = false;
+
+        // Применяем ползунок затемнения поверх видео (перед рисованием скелета)
+        if (dimOpacity > 0) {
+          ctx.fillStyle = `rgba(9, 9, 11, ${dimOpacity})`;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        // Рисуем скелеты рук поверх затемнённого фона
+        if (hands.length > 0) {
+          const texts = hands.map((h, i) => {
+            const color = i === 0 ? "#22c55e" : "#38bdf8";
+            drawSkeleton(h, color, "#ffffff");
+            return detectGesture(h);
+          });
+          if (mode === "skeleton") {
+            hudPill.innerText = texts.join("  •  ");
           }
-
-          if (Math.random() < 0.03 && enemies.length < 5) {
-            enemies.push({
-              x: Math.random() * canvas.width,
-              y: -20, r: 22,
-              speed: domainActive ? 0.6 : 2.5
-            });
-          }
-
-          let shieldX = -100, shieldY = -100, shieldActive = false;
-
-          if (hands.length > 0) {
-            const h = hands[0];
-            drawSkeleton(h, domainActive ? "#00e5ff" : "rgba(0, 230, 118, 0.45)");
-            if (hands[1]) drawSkeleton(hands[1], "rgba(213, 0, 249, 0.5)");
-
-            const indexUp = h[8].y < h[6].y - 0.02;
-            const middleUp = h[12].y < h[10].y - 0.02;
-            const ringUp = h[16].y < h[14].y - 0.02;
-            const pinkyUp = h[20].y < h[18].y - 0.02;
-
-            const ix = h[8].x * canvas.width, iy = h[8].y * canvas.height;
-            const mx = h[12].x * canvas.width, my = h[12].y * canvas.height;
-            const palmX = h[9].x * canvas.width, palmY = h[9].y * canvas.height;
-
-            let vx = 0, vy = 0, speed = 0;
-            if (prevHandX !== null) {
-              vx = palmX - prevHandX;
-              vy = palmY - prevHandY;
-              speed = Math.hypot(vx, vy);
-            }
-            prevHandX = palmX;
-            prevHandY = palmY;
-
-            const twoFingersDist = Math.hypot(h[8].x - h[12].x, h[8].y - h[12].y);
-            const scale = 0.6 + (powerPercent / 100);
-
-            if (indexUp && !middleUp && !ringUp && !pinkyUp) {
-              purpleCharge = 0;
-              gestureBox.style.color = "#00b0ff";
-              gestureBox.innerText = "🔵 СИНИЙ (АО)";
-              drawOrb(ix, iy - 25, 42 * scale, "#00b0ff", "rgba(0, 145, 234, 0.4)");
-
-            } else if (indexUp && middleUp && !ringUp && !pinkyUp) {
-              if (twoFingersDist < 0.095) {
-                purpleCharge += 1;
-                const cx = (ix + mx) / 2, cy = (iy + my) / 2 - 30;
-                const orbSize = Math.min(95, (40 + purpleCharge * 0.6)) * scale;
-                drawOrb(cx, cy, orbSize, "#d500f9", "rgba(170, 0, 255, 0.65)");
-
-                if (purpleCharge > 75 && !domainActive) {
-                  domainActive = true;
-                  domainTimer = 240;
-                  playSound("domain");
-                  flash.style.opacity = "0.9";
-                  setTimeout(() => { flash.style.opacity = "0"; }, 250);
-                }
-
-                gestureBox.style.color = "#e040fb";
-                gestureBox.innerText = domainActive ? "🌌 БЕЗГРАНИЧНАЯ ПУСТОТА!" : "🟣 ФИОЛЕТОВЫЙ (Взмах = Бросок!)";
-
-                if (speed > 26 && purpleCharge > 8) {
-                  const norm = Math.max(1, speed);
-                  projectiles.push({
-                    x: cx, y: cy,
-                    vx: (vx / norm) * 22,
-                    vy: (vy / norm) * 22 - 4,
-                    r: orbSize, life: 45
-                  });
-                  playSound("shoot");
-                  purpleCharge = 0;
-                }
-              } else {
-                purpleCharge = 0;
-                gestureBox.style.color = "#ff5252";
-                gestureBox.innerText = "🔵🔴 СИНИЙ И КРАСНЫЙ";
-                drawOrb(ix, iy - 20, 36 * scale, "#00b0ff", "rgba(0, 145, 234, 0.4)");
-                drawOrb(mx, my - 20, 36 * scale, "#ff1744", "rgba(213, 0, 0, 0.4)");
-              }
-            } else if (indexUp && middleUp && ringUp && pinkyUp) {
-              purpleCharge = 0;
-              shieldActive = true;
-              shieldX = palmX;
-              shieldY = palmY;
-              gestureBox.style.color = "#00e5ff";
-              gestureBox.innerText = "🖐 ЩИТ БЕСКОНЕЧНОСТИ";
-              drawOrb(palmX, palmY, 90 * scale, "rgba(0, 229, 255, 0.25)", "rgba(0, 176, 255, 0.5)");
-            } else {
-              purpleCharge = 0;
-              gestureBox.style.color = "#fff";
-              gestureBox.innerText = "👌 РЕГУЛЯТОР МОЩИ";
-            }
-
-            const pinchDist = Math.hypot(h[4].x - h[8].x, h[4].y - h[8].y);
-            powerPercent = Math.max(10, Math.min(100, Math.round(((pinchDist - 0.04) / 0.22) * 100)));
-            barFill.style.width = `${powerPercent}%`;
-            statusText.innerText = `Мощь: ${powerPercent}% | Сбито: ${score}`;
-          }
-
-          for (let i = projectiles.length - 1; i >= 0; i--) {
-            let p = projectiles[i];
-            p.x += p.vx;
-            p.y += p.vy;
-            p.life--;
-            drawOrb(p.x, p.y, p.r, "#e040fb", "rgba(213, 0, 249, 0.85)");
-
-            let hit = enemies.some(en => Math.hypot(en.x - p.x, en.y - p.y) < p.r + en.r);
-            if (p.life <= 0 || p.x < 0 || p.x > canvas.width || p.y < 0 || hit) {
-              explosions.push({ x: p.x, y: p.y, r: p.r, maxR: p.r * 3.2 });
-              playSound("boom");
-              flash.style.opacity = "0.7";
-              setTimeout(() => { flash.style.opacity = "0"; }, 120);
-              projectiles.splice(i, 1);
-            }
-          }
-
-          for (let i = explosions.length - 1; i >= 0; i--) {
-            let ex = explosions[i];
-            drawOrb(ex.x, ex.y, ex.r, "#ffffff", "rgba(213, 0, 249, 0.9)");
-            enemies = enemies.filter(en => {
-              if (Math.hypot(en.x - ex.x, en.y - ex.y) < ex.r + en.r) {
-                score++;
-                return false;
-              }
-              return true;
-            });
-            ex.r += 25;
-            if (ex.r > ex.maxR) explosions.splice(i, 1);
-          }
-
-          for (let i = enemies.length - 1; i >= 0; i--) {
-            let en = enemies[i];
-            en.y += en.speed;
-            if (shieldActive && Math.hypot(en.x - shieldX, en.y - shieldY) < 95) en.y -= 15;
-            drawOrb(en.x, en.y, en.r, "#ff1744", "rgba(100, 0, 0, 0.8)");
-            if (en.y > canvas.height + 30) enemies.splice(i, 1);
-          }
+        } else if (mode === "skeleton") {
+          hudPill.innerText = "Покажите руки камере";
         }
       }
       requestAnimationFrame(predict);
@@ -454,3 +313,4 @@
   </script>
 </body>
 </html>
+
