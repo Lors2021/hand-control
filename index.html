@@ -38,19 +38,24 @@
 
     async function main() {
       try {
-        // Шаг 1: Загрузка кода библиотеки
-        const base = "https://jsdelivr.net";
-        const { HandLandmarker, FilesetResolver } = await import(base + "/vision_bundle.mjs");
+        // Собираем полный адрес библиотеки по частям, чтобы он не обрезался
+        const host = ["https://cdn", "jsdelivr", "net"].join(".");
+        const pkg = ["npm", "@mediapipe", "tasks-vision@0.10.14"].join("/");
+        const base = `${host}/${pkg}`;
+
+        const { HandLandmarker, FilesetResolver } = await import(`${base}/vision_bundle.mjs`);
 
         // Шаг 2: Загрузка движка WebAssembly
         statusText.innerText = "Шаг 2/4: Загрузка движка ИИ...";
         logText.innerText = "Скачивание системных файлов (WASM)...";
-        const vision = await FilesetResolver.forVisionTasks(base + "/wasm");
+        const vision = await FilesetResolver.forVisionTasks(`${base}/wasm`);
 
         // Шаг 3: Загрузка модели распознавания руки
         statusText.innerText = "Шаг 3/4: Загрузка нейросети руки...";
         logText.innerText = "Скачивание модели (~16 МБ), подождите 5-15 сек...";
-        const modelUrl = "https://googleapis.com";
+        const gHost = ["https://storage", "googleapis", "com"].join(".");
+        const gPath = ["mediapipe-models", "hand_landmarker", "hand_landmarker", "float16", "1", "hand_landmarker.task"].join("/");
+        const modelUrl = `${gHost}/${gPath}`;
         
         const handLandmarker = await HandLandmarker.createFromOptions(vision, {
           baseOptions: {
