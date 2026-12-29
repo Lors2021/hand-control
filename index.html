@@ -30,25 +30,33 @@
     let handLandmarker;
 
     async function initAI() {
-      const vision = await FilesetResolver.forVisionTasks(
-        "https://jsdelivr.net"
-      );
-      handLandmarker = await HandLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath: "https://googleapis.com",
-          delegate: "GPU"
-        },
-        runningMode: "VIDEO",
-        numHands: 1
-      });
-      startCamera();
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://jsdelivr.net/wasm"
+        );
+        handLandmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+            delegate: "GPU"
+          },
+          runningMode: "VIDEO",
+          numHands: 1
+        });
+        startCamera();
+      } catch (err) {
+        statusText.innerText = "Ошибка загрузки ИИ: " + err.message;
+      }
     }
 
     async function startCamera() {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
-      video.srcObject = stream;
-      video.addEventListener("loadeddata", predict);
-      statusText.innerText = "Покажите руку камере";
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+        video.srcObject = stream;
+        video.addEventListener("loadeddata", predict);
+        statusText.innerText = "Покажите руку камере";
+      } catch (err) {
+        statusText.innerText = "Нет доступа к камере: " + err.message;
+      }
     }
 
     let lastVideoTime = -1;
