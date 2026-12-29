@@ -3,58 +3,61 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Скелет и жесты v5.0</title>
+  <title>Техники Годзё v6.0</title>
   <style>
-    body { margin: 0; background: #111; color: #fff; font-family: sans-serif; text-align: center; overflow: hidden; }
-    #version-badge { background: #6200ea; color: #fff; font-weight: bold; font-size: 12px; padding: 4px; letter-spacing: 1px; }
-    
-    /* Контейнер для наложения скелета точно поверх видео */
-    #cam-container { position: relative; width: 100vw; height: 58vh; background: #000; overflow: hidden; }
+    body { margin: 0; background: #0a0a0f; color: #fff; font-family: sans-serif; text-align: center; overflow: hidden; }
+    #version-badge { background: linear-gradient(90deg, #2979ff, #d500f9, #ff1744); color: #fff; font-weight: bold; font-size: 12px; padding: 5px; letter-spacing: 1px; }
+    #cam-container { position: relative; width: 100vw; height: 60vh; background: #000; overflow: hidden; }
     video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-    
-    #ui { padding: 12px; }
-    #gesture-box { font-size: 20px; font-weight: bold; color: #ffea00; margin-bottom: 4px; }
-    #status { font-size: 16px; margin-bottom: 8px; color: #00e676; }
-    #start-btn { background: #2979ff; color: #fff; border: none; padding: 14px 28px; font-size: 16px; font-weight: bold; border-radius: 10px; margin-bottom: 10px; cursor: pointer; display: none; }
-    #bar-bg { width: 85%; height: 22px; background: #333; margin: 0 auto 8px; border-radius: 12px; overflow: hidden; }
+    #flash { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: radial-gradient(circle, #fff 10%, #d500f9 60%, transparent 100%); opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+    #ui { padding: 10px 15px; }
+    #gesture-box { font-size: 18px; font-weight: bold; color: #00e5ff; margin-bottom: 4px; }
+    #status { font-size: 15px; margin-bottom: 8px; color: #ccc; }
+    #start-btn { background: #651fff; color: #fff; border: none; padding: 14px 28px; font-size: 16px; font-weight: bold; border-radius: 10px; margin-bottom: 10px; cursor: pointer; display: none; }
+    #bar-bg { width: 85%; height: 18px; background: #222; margin: 0 auto 8px; border-radius: 10px; overflow: hidden; border: 1px solid #444; }
     #bar-fill { width: 0%; height: 100%; background: #00e676; transition: width 0.05s; }
-    #hint { font-size: 12px; color: #aaa; }
+    #hint { font-size: 11px; color: #999; line-height: 1.4; }
   </style>
 </head>
 <body>
 
-  <div id="version-badge">ВЕРСИЯ 5.0 — СКЕЛЕТ РУКИ + 5 ЖЕСТОВ</div>
-  
+  <div id="version-badge">ВЕРСИЯ 6.0 — ТЕХНИКИ САТОРУ ГОДЗЁ</div>
   <div id="cam-container">
     <video id="webcam" autoplay playsinline></video>
     <canvas id="canvas"></canvas>
+    <div id="flash"></div>
   </div>
 
   <div id="ui">
-    <div id="gesture-box">Жест: ожидание...</div>
+    <div id="gesture-box">Ожидание руки...</div>
     <div id="status">Загрузка нейросети...</div>
     <button id="start-btn">ВКЛЮЧИТЬ КАМЕРУ</button>
     <div id="bar-bg"><div id="bar-fill"></div></div>
-    <div id="hint">Жесты: ✊ Кулак | 🖐 Ладонь | ✌️ Два пальца | 👍 Класс | 👌 Регулировка</div>
+    <div id="hint">
+      ☝️ 1 палец: Синий | ✌️ 2 врозь: Красный | 🤞 Свести 2: ФИОЛЕТОВЫЙ<br>
+      ✊ Кулак: Пауза | 👍 Лайк: ОК | 👌 Большой+Указательный: Регулятор
+    </div>
   </div>
-
   <script type="module">
     const statusText = document.getElementById("status");
     const gestureBox = document.getElementById("gesture-box");
     const video = document.getElementById("webcam");
     const canvas = document.getElementById("canvas");
     const ctx = canvas.getContext("2d");
+    const flash = document.getElementById("flash");
     const barFill = document.getElementById("bar-fill");
     const startBtn = document.getElementById("start-btn");
     let handLandmarker;
 
-    // Соединения точек кисти для отрисовки скелета
+    let purpleCharge = 0;
+    let blastRadius = 0;
+    let blastX = 0;
+    let blastY = 0;
+
     const HAND_CONNECTIONS = [
-      [0,1],[1,2],[2,3],[3,4],       // Большой
-      [0,5],[5,6],[6,7],[7,8],       // Указательный
-      [5,9],[9,10],[10,11],[11,12],  // Средний
-      [9,13],[13,14],[14,15],[15,16],// Безымянный
-      [13,17],[0,17],[17,18],[18,19],[19,20] // Мизинец и ладонь
+      [0,1],[1,2],[2,3],[3,4], [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12], [9,13],[13,14],[14,15],[15,16],
+      [13,17],[0,17],[17,18],[18,19],[19,20]
     ];
 
     async function initAI() {
@@ -70,15 +73,12 @@
         const gPath = ["mediapipe-models", "hand_landmarker", "hand_landmarker", "float16", "1", "hand_landmarker.task"].join("/");
         
         handLandmarker = await HandLandmarker.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath: `${gHost}/${gPath}`,
-            delegate: "GPU"
-          },
+          baseOptions: { modelAssetPath: `${gHost}/${gPath}`, delegate: "GPU" },
           runningMode: "VIDEO",
           numHands: 1
         });
 
-        statusText.innerText = "Нейросеть готова! Нажмите кнопку";
+        statusText.innerText = "Готово! Нажмите кнопку ниже";
         startBtn.style.display = "inline-block";
       } catch (err) {
         statusText.style.color = "#ff5252";
@@ -100,88 +100,139 @@
       }
     });
 
-    // Функция отрисовки скелета
-    function drawSkeleton(landmarks) {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    function drawOrb(x, y, radius, colorCore, colorGlow) {
+      ctx.save();
+      const grad = ctx.createRadialGradient(x, y, radius * 0.1, x, y, radius);
+      grad.addColorStop(0, "#ffffff");
+      grad.addColorStop(0.35, colorCore);
+      grad.addColorStop(0.75, colorGlow);
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
-      // Рисуем линии (кости)
-      ctx.strokeStyle = "#00e676";
-      ctx.lineWidth = 4;
-      for (const [startIdx, endIdx] of HAND_CONNECTIONS) {
-        const p1 = landmarks[startIdx];
-        const p2 = landmarks[endIdx];
+    function drawSkeleton(landmarks) {
+      ctx.strokeStyle = "rgba(0, 230, 118, 0.45)";
+      ctx.lineWidth = 3;
+      for (const [s, e] of HAND_CONNECTIONS) {
         ctx.beginPath();
-        ctx.moveTo(p1.x * canvas.width, p1.y * canvas.height);
-        ctx.lineTo(p2.x * canvas.width, p2.y * canvas.height);
+        ctx.moveTo(landmarks[s].x * canvas.width, landmarks[s].y * canvas.height);
+        ctx.lineTo(landmarks[e].x * canvas.width, landmarks[e].y * canvas.height);
         ctx.stroke();
       }
-
-      // Рисуем точки (суставы)
-      ctx.fillStyle = "#ff1744";
-      for (const point of landmarks) {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+      for (const p of landmarks) {
         ctx.beginPath();
-        ctx.arc(point.x * canvas.width, point.y * canvas.height, 6, 0, 2 * Math.PI);
+        ctx.arc(p.x * canvas.width, p.y * canvas.height, 4, 0, 2 * Math.PI);
         ctx.fill();
       }
     }
-
-    // Функция определения жеста по положению пальцев
-    function detectGesture(hand) {
-      // Проверяем, подняты ли 4 основных пальца (кончик выше среднего сустава)
-      const indexUp = hand[8].y < hand[6].y;
-      const middleUp = hand[12].y < hand[10].y;
-      const ringUp = hand[16].y < hand[14].y;
-      const pinkyUp = hand[20].y < hand[18].y;
-      
-      // Большой палец направлен вверх (кончик выше основания указательного пальца)
-      const thumbUp = hand[4].y < hand[3].y && hand[4].y < hand[5].y;
-
-      if (!indexUp && !middleUp && !ringUp && !pinkyUp) {
-        if (thumbUp) return "👍 КОМАНДА: ПОДТВЕРДИТЬ (ОК)";
-        return "✊ КОМАНДА: СТОП / ПАУЗА";
-      }
-      if (indexUp && middleUp && ringUp && pinkyUp) {
-        return "🖐 КОМАНДА: СТАРТ / АКТИВНО";
-      }
-      if (indexUp && middleUp && !ringUp && !pinkyUp) {
-        return "✌️ КОМАНДА: СЛЕДУЮЩИЙ РЕЖИМ";
-      }
-      return "👌 РЕЖИМ РЕГУЛИРОВКИ";
-    }
-
     let lastVideoTime = -1;
     function predict() {
       if (video.currentTime !== lastVideoTime) {
         lastVideoTime = video.currentTime;
         const results = handLandmarker.detectForVideo(video, performance.now());
 
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
         if (results.landmarks && results.landmarks.length > 0) {
-          const hand = results.landmarks[0];
-          
-          // 1. Рисуем скелетик
-          drawSkeleton(hand);
+          const h = results.landmarks[0];
+          drawSkeleton(h);
 
-          // 2. Определяем жест
-          const gesture = detectGesture(hand);
-          gestureBox.innerText = gesture;
+          const indexUp = h[8].y < h[6].y - 0.02;
+          const middleUp = h[12].y < h[10].y - 0.02;
+          const ringUp = h[16].y < h[14].y - 0.02;
+          const pinkyUp = h[20].y < h[18].y - 0.02;
 
-          // 3. Регулируем ползунок (если не показан Кулак/Пауза)
-          if (!gesture.includes("ПАУЗА")) {
-            const thumb = hand[4];
-            const index = hand[8];
-            const distance = Math.hypot(thumb.x - index.x, thumb.y - index.y);
-            let percent = Math.round(((distance - 0.03) / 0.22) * 100);
+          const thumbDist = Math.hypot(h[4].x - h[5].x, h[4].y - h[5].y);
+          const isThumbUp = (h[4].y < h[3].y - 0.03) && (h[4].y < h[5].y - 0.05) && (thumbDist > 0.11);
+
+          const ix = h[8].x * canvas.width;
+          const iy = h[8].y * canvas.height;
+          const mx = h[12].x * canvas.width;
+          const my = h[12].y * canvas.height;
+          const twoFingersDist = Math.hypot(h[8].x - h[12].x, h[8].y - h[12].y);
+
+          if (indexUp && !middleUp && !ringUp && !pinkyUp) {
+            purpleCharge = 0;
+            gestureBox.style.color = "#00b0ff";
+            gestureBox.innerText = "🔵 ТЕХНИКА: СИНИЙ (АО)";
+            drawOrb(ix, iy - 25, 45, "#00b0ff", "rgba(0, 145, 234, 0.4)");
+
+          } else if (indexUp && middleUp && !ringUp && !pinkyUp) {
+            if (twoFingersDist < 0.055) {
+              purpleCharge += 3;
+              const cx = (ix + mx) / 2;
+              const cy = (iy + my) / 2 - 30;
+              const currentSize = Math.min(110, 45 + purpleCharge);
+
+              gestureBox.style.color = "#e040fb";
+              gestureBox.innerText = purpleCharge < 65 ? `🟣 ФИОЛЕТОВЫЙ: ${Math.min(100, Math.round(purpleCharge/0.65))}%` : "💥 ПУСТОЙ ФИОЛЕТОВЫЙ!";
+              drawOrb(cx, cy, currentSize, "#d500f9", "rgba(170, 0, 255, 0.6)");
+
+              if (purpleCharge >= 65 && blastRadius === 0) {
+                blastRadius = 30;
+                blastX = cx;
+                blastY = cy;
+                flash.style.opacity = "0.85";
+                setTimeout(() => { flash.style.opacity = "0"; }, 180);
+              }
+            } else {
+              purpleCharge = 0;
+              gestureBox.style.color = "#ff5252";
+              gestureBox.innerText = "🔵🔴 СИНИЙ И КРАСНЫЙ";
+              drawOrb(ix, iy - 20, 40, "#00b0ff", "rgba(0, 145, 234, 0.4)");
+              drawOrb(mx, my - 20, 40, "#ff1744", "rgba(213, 0, 0, 0.4)");
+            }
+
+          } else if (!indexUp && !middleUp && !ringUp && !pinkyUp) {
+            purpleCharge = 0;
+            if (isThumbUp) {
+              gestureBox.style.color = "#00e676";
+              gestureBox.innerText = "👍 КОМАНДА: ЛАЙК (ОК)";
+            } else {
+              gestureBox.style.color = "#ff9100";
+              gestureBox.innerText = "✊ КОМАНДА: КУЛАК (ПАУЗА)";
+            }
+
+          } else if (indexUp && middleUp && ringUp && pinkyUp) {
+            purpleCharge = 0;
+            gestureBox.style.color = "#00e676";
+            gestureBox.innerText = "🖐 КОМАНДА: ОТКРЫТАЯ ЛАДОНЬ";
+
+          } else {
+            purpleCharge = 0;
+            gestureBox.style.color = "#fff";
+            gestureBox.innerText = "👌 РЕЖИМ РЕГУЛИРОВКИ";
+          }
+
+          if (!gestureBox.innerText.includes("ПАУЗА")) {
+            const pinchDist = Math.hypot(h[4].x - h[8].x, h[4].y - h[8].y);
+            let percent = Math.round(((pinchDist - 0.04) / 0.22) * 100);
             percent = Math.max(0, Math.min(100, percent));
 
-            statusText.innerText = `Уровень: ${percent}%`;
+            statusText.innerText = `Уровень регулятора: ${percent}%`;
             barFill.style.width = `${percent}%`;
           }
+
         } else {
-          // Очищаем скелет, если рука убрана из кадра
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          gestureBox.innerText = "Рука не в кадре";
+          gestureBox.style.color = "#888";
+          gestureBox.innerText = "Покажите руку камере";
+          purpleCharge = 0;
+        }
+
+        if (blastRadius > 0) {
+          drawOrb(blastX, blastY, blastRadius, "#e040fb", "rgba(213, 0, 249, 0.8)");
+          blastRadius += 45;
+          if (blastRadius > canvas.width * 1.5) {
+            blastRadius = 0;
+            purpleCharge = 0;
+          }
         }
       }
       requestAnimationFrame(predict);
